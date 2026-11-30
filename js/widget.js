@@ -3267,6 +3267,10 @@ async function fetchTDSynnexWarehouseAvailability(synnexSKU, dist = 'tdsynnex') 
             totalQty: data.totalQty || 0,
             totalOnOrder: data.totalOnOrder || 0,
             status: data.status || null,
+            // Live price/MSRP: returned by the Sony Pro / Sony Consumer proxies (legacy XML
+            // API, version 2.8). The main tdsynnex-proxy returns stock only, so these stay null.
+            price: (typeof data.price === 'number') ? data.price : null,
+            msrp: (typeof data.msrp === 'number') ? data.msrp : null,
             error: (!response.ok || data.error) ? (data.error || `HTTP ${response.status}`) : null
         };
     } catch (error) {
@@ -7804,14 +7808,16 @@ async function showProductDetails(productIndex) {
         ];
         renderGrid('productInfoGrid', productInfoFields);
 
-        // Pricing always comes from the flat-file DB — the warehouse API returns availability only
-        setPriceSourceBadge(false);
+        // Pricing: LIVE when the lookup returned a price (Sony Pro / Sony Consumer);
+        // otherwise the daily flat-file values (main TD SYNNEX: its API returns stock only).
+        const hasLiveTdPrice = !warehouseData.error && warehouseData.price !== null && warehouseData.price !== undefined;
+        setPriceSourceBadge(hasLiveTdPrice);
 
         // Pricing Grid - TD SYNNEX: MSRP from msrp, Customer Price from contract_price
         // Using pricingData.pricing which is set in mapTDSynnexProduct from raw fields
         const pricingFields = [
-            { label: 'MSRP', value: formatCurrency(product.pricingData?.pricing?.retailPrice) },
-            { label: 'Customer Price', value: formatCurrency(product.pricingData?.pricing?.customerPrice) },
+            { label: 'MSRP', value: formatCurrency(hasLiveTdPrice && warehouseData.msrp !== null ? warehouseData.msrp : product.pricingData?.pricing?.retailPrice) },
+            { label: 'Customer Price', value: formatCurrency(hasLiveTdPrice ? warehouseData.price : product.pricingData?.pricing?.customerPrice) },
             { label: 'Regular Price', value: formatCurrency(product.unitCost) }
         ];
         renderGrid('pricingGrid', pricingFields);
