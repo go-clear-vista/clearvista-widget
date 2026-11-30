@@ -54,7 +54,7 @@ function isTdFamily(dist) {
 // SFTP and API credentials and the first imports work - then remove them here.
 // D&H was switched on 2026-11-10 once its Zoho pieces were in (migration
 // 20261110000001, create_dandh_product, batch branch, Client Script v1.34).
-const HIDDEN_DISTRIBUTORS = new Set(['sonypro', 'sonyconsumer']);
+const HIDDEN_DISTRIBUTORS = new Set([]);   // Sony Pro / Sony Consumer switched on 2026-11-30
 
 function isDistributorVisible(dist) {
     return !HIDDEN_DISTRIBUTORS.has(dist);
@@ -4601,7 +4601,10 @@ async function lookupManufacturersFromSKU(skuPattern) {
                 p_distributor: state.currentDistributor, p_term: skuPattern, p_limit: 200
             });
             if (rows) {
-                rows = rows.filter(r => r && r.manufacturer);
+                // Sony Pro / Sony Consumer rows (TD SYNNEX format) carry manufacturer_name, not manufacturer
+                rows = rows
+                    .map(r => (r && !r.manufacturer && r.manufacturer_name) ? { ...r, manufacturer: r.manufacturer_name } : r)
+                    .filter(r => r && r.manufacturer);
             } else {
                 const encodedPattern = encodeURIComponent(`%${skuPattern}%`);
                 const orClause = columns.map(c => `${c}.ilike.${encodedPattern}`).join(',');
