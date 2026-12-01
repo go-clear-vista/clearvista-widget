@@ -2529,6 +2529,9 @@ function sendFillResize() {
             eventName: 'CRM_EVENT',
             uniqueID: zohoUniqueId,
             time: Date.now(),
+            // Zoho only handles a request that has a reply id; the SDK ignores
+            // replies to ids it did not issue (checked in SDK 1.2)
+            promiseid: 'cvFill' + Date.now(),
             data: payload,
             appOrigin: encodeURIComponent(window.location.protocol + '//' + window.location.host + window.location.pathname)
         }, zohoServiceOrigin);
