@@ -3386,8 +3386,9 @@ async function fetchTDSynnexWarehouseAvailability(synnexSKU, dist = 'tdsynnex') 
             totalQty: data.totalQty || 0,
             totalOnOrder: data.totalOnOrder || 0,
             status: data.status || null,
-            // Live price/MSRP: returned by the Sony Pro / Sony Consumer proxies (legacy XML
-            // API, version 2.8). The main tdsynnex-proxy returns stock only, so these stay null.
+            // Live price/MSRP: Sony Pro / Sony Consumer proxies (XML API version 2.8) return
+            // both; tdsynnex-proxy v13+ returns price (MSRP only if TD SYNNEX sends it).
+            // null -> the details panel keeps the price-file value.
             price: (typeof data.price === 'number') ? data.price : null,
             msrp: (typeof data.msrp === 'number') ? data.msrp : null,
             error: (!response.ok || data.error) ? (data.error || `HTTP ${response.status}`) : null
