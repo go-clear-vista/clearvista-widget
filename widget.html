@@ -23,19 +23,11 @@
         <header class="widget-header">
             <div class="header-left">
                 <img src="img/clearvista-logo.png" alt="ClearVista" class="logo">
-                <!-- Connection status stacked above the mode toggle to leave room for the tabs -->
                 <div class="header-status-stack">
                     <div class="connection-status">
                         <div class="status-dot" id="statusIndicator"></div>
                         <span id="statusText">Checking...</span>
                         <button onclick="authenticate()" class="btn-link">Reconnect</button>
-                    </div>
-                    <!-- Mode Toggle -->
-                    <div class="bulk-toggle" id="bulkToggle">
-                        <button class="bulk-toggle-btn" id="bulkToggleBtn" onclick="handleBulkToggleClick()">
-                            <span>Bulk Mode</span>
-                        </button>
-                        <span class="new-badge">NEW</span>
                     </div>
                 </div>
             </div>
@@ -83,6 +75,13 @@
                             </div>
                     </div>
                 </div>
+            </div>
+            <!-- Mode Toggle: far right of the header, before the admin cog (2026-12-01) -->
+            <div class="bulk-toggle header-bulk-toggle" id="bulkToggle">
+                <button class="bulk-toggle-btn" id="bulkToggleBtn" onclick="handleBulkToggleClick()">
+                    <span>Bulk Mode</span>
+                </button>
+                <span class="new-badge">NEW</span>
             </div>
             <button class="admin-cog-btn" id="adminCogBtn" onclick="handleAdminCogClick()" title="">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

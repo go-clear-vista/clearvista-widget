@@ -8422,3 +8422,32 @@ body.eng-col-resizing {
 .distributor-tabs.pulse-attention .dist-dropdown-menu .tab-btn {
     animation: none;
 }
+
+/* =====================================================
+   HEADER - right-aligned controls (2026-12-01)
+   Logo + connection status on the left; Universal Search, the
+   Distributors dropdown and Bulk Mode on the right, before the cog/exit.
+   ===================================================== */
+.widget-header {
+    grid-template-columns: auto 1fr auto auto auto;
+}
+
+.header-left {
+    gap: var(--space-5);            /* was 12px: a little air after the logo */
+}
+
+.header-buttons {
+    justify-content: flex-end;
+    padding-right: var(--space-4); /* space before Bulk Mode */
+}
+
+.header-bulk-toggle {
+    padding: 2px var(--space-2);
+    margin-right: var(--space-2);  /* space before the admin cog */
+}
+
+/* The menu now sits toward the right edge: open it right-aligned */
+.dist-dropdown-menu {
+    left: auto;
+    right: 0;
+}
