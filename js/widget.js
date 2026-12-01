@@ -2470,13 +2470,72 @@ function frameNeedsFit() {
     return window.innerHeight < 400 || window.innerWidth > FRAME_MAX_WIDTH;
 }
 
+// ===== FRAME FIT (2026-12-01, measured inside Zoho) =====
+// Zoho's RESIZE handler gives the popup box and the widget frame the SAME
+// pixel size, but the box has a 1 px border and a scrolling inner area, so
+// the frame always overflowed it by 2 px: a horizontal scroll bar, whose
+// 15 px then forced a vertical one. No pixel size can fix that. Zoho's own
+// handler instead sizes the frame at 100% of the inner area when the message
+// carries wdkVersion >= 1, which SDK 1.2's ZOHO.CRM.UI.Resize never sends.
+// So the resize goes through the SDK's own messenger (self._zdksdk, which
+// the SDK sets itself) with wdkVersion: 1 added. Verified live in Zoho: inner
+// area and frame equal, no scroll bars.
+// Height 93vh keeps the popup inside Zoho's max-height (browser window minus
+// ~43 px); the width is the Client Script's popup width, and Zoho caps the
+// box at the window width.
+const ZOHO_FILL_WIDTH = '1200px';
+const ZOHO_FILL_HEIGHT = '93vh';
+let frameFilledThisOpen = false;
+
+function sendFillResize() {
+    const sdk = self._zdksdk;
+    if (!sdk || typeof sdk.getContext !== 'function') return null;
+    return sdk.getContext().Event.Trigger('CRM_EVENT', {
+        category: 'UI',
+        action: 'RESIZE',
+        data: { width: ZOHO_FILL_WIDTH, height: ZOHO_FILL_HEIGHT },
+        sdkVersion: '1',
+        wdkVersion: 1
+    }, true);
+}
+
+function fitZohoFrame() {
+    console.log('[Frame] viewport ' + window.innerWidth + 'x' + window.innerHeight);
+    // The SDK sets self._zdksdk shortly after init; wait up to 3 s for it,
+    // then fall back to the older pixel resize.
+    let tries = 0;
+    const attempt = () => {
+        let pending = null;
+        try {
+            pending = sendFillResize();
+        } catch (e) {
+            console.warn('[Frame] fill resize threw:', e);
+        }
+        if (pending) {
+            frameFilledThisOpen = true;
+            console.log('[Frame] fill resize sent: ' + ZOHO_FILL_WIDTH + ' x ' + ZOHO_FILL_HEIGHT);
+            Promise.resolve(pending)
+                .then(r => console.log('[Frame] fill resize result:', r, 'viewport now ' + window.innerWidth + 'x' + window.innerHeight))
+                .catch(e => console.warn('[Frame] fill resize failed:', e));
+            return;
+        }
+        if (++tries < 30) {
+            setTimeout(attempt, 100);
+            return;
+        }
+        console.warn('[Frame] SDK messenger not available - using pixel resize');
+        fitZohoFrameLegacy();
+    };
+    attempt();
+}
+
+// Pre-2026-12-01 pixel resize, kept only as the fallback above.
 // The height trim must run once on every open, even when the frame is
 // already 1196 px wide and tall enough: in that case frameNeedsFit() is false,
 // so the 2026-11-30 trim never ran and both scroll bars stayed.
 let frameTrimmedThisOpen = false;
 
-function fitZohoFrame() {
-    console.log('[Frame] viewport ' + window.innerWidth + 'x' + window.innerHeight);
+function fitZohoFrameLegacy() {
     let height = null;
     if (window.innerHeight >= 400) {
         height = window.innerHeight;
@@ -2526,9 +2585,10 @@ let frameRefitTimer = null;
 window.addEventListener('resize', () => {
     clearTimeout(frameRefitTimer);
     frameRefitTimer = setTimeout(() => {
-        if (!frameNeedsFit() || frameRefitAttempts >= 3) return;
+        // Not needed once the frame fills Zoho's popup (it then follows the box)
+        if (frameFilledThisOpen || !frameNeedsFit() || frameRefitAttempts >= 3) return;
         frameRefitAttempts++;
-        fitZohoFrame();
+        fitZohoFrameLegacy();
     }, 250);
 });
 
