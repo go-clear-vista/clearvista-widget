@@ -2477,9 +2477,9 @@ function frameNeedsFit() {
 // 15 px then forced a vertical one. No pixel size can fix that. Zoho's own
 // handler instead sizes the frame at 100% of the inner area when the message
 // carries wdkVersion >= 1, which SDK 1.2's ZOHO.CRM.UI.Resize never sends.
-// So the resize goes through the SDK's own messenger (self._zdksdk, which
-// the SDK sets itself) with wdkVersion: 1 added. Verified live in Zoho: inner
-// area and frame equal, no scroll bars.
+// So the widget sends the RESIZE message itself, in the SDK's format, with
+// wdkVersion: 1 added (see sendFillResize). Verified live in Zoho with the same
+// sizing call: inner area and frame equal, no scroll bars.
 // Height 93vh keeps the popup inside Zoho's max-height (browser window minus
 // ~43 px); the width is the Client Script's popup width, and Zoho caps the
 // box at the window width.
@@ -2487,16 +2487,58 @@ const ZOHO_FILL_WIDTH = '1200px';
 const ZOHO_FILL_HEIGHT = '93vh';
 let frameFilledThisOpen = false;
 
+// self._zdksdk only exists once Zoho answers the SDK's get_zdk_url request,
+// which it does not do for this popup (seen live 2026-12-01). So the widget
+// sends the SDK's own message format itself, the same one ZOHO.CRM.UI.Resize
+// sends (captured in Zoho), plus wdkVersion: 1. That needs the popup's
+// uniqueID, which Zoho hands the SDK in its SET_CONTEXT message; listen for
+// it here too (the listener is added before the SDK registers).
+const zohoServiceOrigin = new URLSearchParams(window.location.search).get('serviceOrigin') || '';
+let zohoUniqueId = null;
+
+function findUniqueId(obj, depth) {
+    if (!obj || typeof obj !== 'object' || depth > 4) return null;
+    if (typeof obj.uniqueID === 'string' && obj.uniqueID) return obj.uniqueID;
+    for (const key of Object.keys(obj)) {
+        const found = findUniqueId(obj[key], depth + 1);
+        if (found) return found;
+    }
+    return null;
+}
+
+window.addEventListener('message', (e) => {
+    if (zohoUniqueId || !zohoServiceOrigin || e.origin !== zohoServiceOrigin) return;
+    let msg = e.data;
+    try { if (typeof msg === 'string') msg = JSON.parse(msg); } catch (err) { return; }
+    if (msg && msg.eventName === 'SET_CONTEXT') {
+        zohoUniqueId = findUniqueId(msg, 0);
+    }
+});
+
 function sendFillResize() {
-    const sdk = self._zdksdk;
-    if (!sdk || typeof sdk.getContext !== 'function') return null;
-    return sdk.getContext().Event.Trigger('CRM_EVENT', {
-        category: 'UI',
+    const payload = {
         action: 'RESIZE',
         data: { width: ZOHO_FILL_WIDTH, height: ZOHO_FILL_HEIGHT },
+        category: 'UI',
         sdkVersion: '1',
         wdkVersion: 1
-    }, true);
+    };
+    if (zohoUniqueId && zohoServiceOrigin && window.parent !== window) {
+        window.parent.postMessage({
+            type: 'SDK.EVENT',
+            eventName: 'CRM_EVENT',
+            uniqueID: zohoUniqueId,
+            time: Date.now(),
+            data: payload,
+            appOrigin: encodeURIComponent(window.location.protocol + '//' + window.location.host + window.location.pathname)
+        }, zohoServiceOrigin);
+        return 'sent';
+    }
+    const sdk = self._zdksdk;   // in case a later Zoho/SDK version does answer get_zdk_url
+    if (sdk && typeof sdk.getContext === 'function') {
+        return sdk.getContext().Event.Trigger('CRM_EVENT', payload, true);
+    }
+    return null;
 }
 
 function fitZohoFrame() {
