@@ -2470,16 +2470,25 @@ function frameNeedsFit() {
     return window.innerHeight < 400 || window.innerWidth > FRAME_MAX_WIDTH;
 }
 
+// The height trim must run once on every open, even when the frame is
+// already 1196 px wide and tall enough: in that case frameNeedsFit() is false,
+// so the 2026-11-30 trim never ran and both scroll bars stayed.
+let frameTrimmedThisOpen = false;
+
 function fitZohoFrame() {
     console.log('[Frame] viewport ' + window.innerWidth + 'x' + window.innerHeight);
     let height = null;
     if (window.innerHeight >= 400) {
         height = window.innerHeight;
-        try {
-            localStorage.setItem(FRAME_SIZE_KEY, JSON.stringify({ h: height }));
-        } catch (e) { /* storage unavailable */ }
+        // Remember Zoho's own (untrimmed) size, not the size after our trim
+        if (!frameTrimmedThisOpen) {
+            try {
+                localStorage.setItem(FRAME_SIZE_KEY, JSON.stringify({ h: height }));
+            } catch (e) { /* storage unavailable */ }
+        }
     }
-    if (!frameNeedsFit()) return;
+    if (!frameNeedsFit() && frameTrimmedThisOpen) return;
+    frameTrimmedThisOpen = true;
     if (!height) {
         try {
             const saved = JSON.parse(localStorage.getItem(FRAME_SIZE_KEY) || 'null');
