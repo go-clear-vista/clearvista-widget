@@ -8306,3 +8306,119 @@ body.eng-col-resizing {
     padding: 6px 8px;
 }
 .vd-vendor-error { color: var(--color-error); }
+
+/* =====================================================
+   HEADER - one-row distributor picker (2026-11-30)
+   Universal Search button + a dropdown holding every other distributor.
+   ===================================================== */
+.widget-header {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.header-buttons {
+    overflow: visible;
+}
+
+.distributor-tabs {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 6px 0;
+    overflow: visible;
+}
+
+.dist-dropdown {
+    position: relative;
+}
+
+.dist-dropdown-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 190px;
+    padding: 4px var(--space-2);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: var(--radius-sm);
+    color: rgba(255, 255, 255, 0.75);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.dist-dropdown-toggle:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--color-text-inverse);
+}
+
+.dist-dropdown-toggle.active {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-text-inverse);
+}
+
+.dist-dropdown-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.dist-dropdown-caret {
+    flex-shrink: 0;
+    transition: transform var(--transition-fast);
+}
+
+.dist-dropdown.open .dist-dropdown-caret {
+    transform: rotate(180deg);
+}
+
+.dist-dropdown-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 100%;
+    padding: 4px;
+    background: var(--color-primary);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: var(--radius-sm);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    z-index: 1001;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.dist-dropdown.open .dist-dropdown-menu {
+    display: flex;
+}
+
+.dist-dropdown-menu .tab-btn {
+    justify-content: flex-start;
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    border-color: transparent;
+}
+
+.dist-dropdown-menu .tab-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.10);
+}
+
+.dist-dropdown-menu .tab-btn.active {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+}
+
+/* Bulk Mode asks the user to pick a distributor: pulse the dropdown too */
+.distributor-tabs.pulse-attention .dist-dropdown-toggle {
+    animation: pulse-attention 1.5s ease-in-out infinite;
+    border-color: rgba(245, 158, 11, 0.6);
+}
+.distributor-tabs.pulse-attention .dist-dropdown-menu .tab-btn {
+    animation: none;
+}

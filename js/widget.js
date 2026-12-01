@@ -2464,6 +2464,7 @@ const FRAME_SIZE_KEY = 'cv_widget_frame_size';
 // The 2 px overflow adds both scroll bars, so a full-height frame that is
 // too wide also gets resized.
 const FRAME_MAX_WIDTH = 1196;
+const FRAME_HEIGHT_TRIM = 4;
 
 function frameNeedsFit() {
     return window.innerHeight < 400 || window.innerWidth > FRAME_MAX_WIDTH;
@@ -2491,6 +2492,10 @@ function fitZohoFrame() {
         height = height ? Math.min(height, maxHeight) : maxHeight;
     }
     const width = Math.min(window.innerWidth, FRAME_MAX_WIDTH);
+    // Zoho's popup container is a few px smaller than the frame in BOTH
+    // directions; trimming only the width left a vertical scroll bar
+    // (2026-11-30). Trim the height by the same margin.
+    height = Math.max(400, height - FRAME_HEIGHT_TRIM);
     try {
         if (!ZOHO.CRM || !ZOHO.CRM.UI || typeof ZOHO.CRM.UI.Resize !== 'function') {
             console.warn('[Frame] ZOHO.CRM.UI.Resize not available');
@@ -12874,3 +12879,70 @@ function bulkHeuristicHeaderRowScan() {
     console.log('[BulkAutoMap] Heuristic found no strong header match, defaulting to row 1');
     return 0; // default to first row
 }
+
+// =====================================================
+// DISTRIBUTOR DROPDOWN (header, 2026-11-30)
+// Universal Search is a plain button; every other distributor is a .tab-btn
+// inside #distDropdownMenu. selectDistributor() and the rest of the code still
+// toggle .active on those buttons; this only opens/closes the menu and mirrors
+// the active distributor onto the dropdown's label.
+// =====================================================
+function toggleDistMenu(event) {
+    if (event) event.stopPropagation();
+    const dd = document.getElementById('distDropdown');
+    if (!dd) return;
+    const open = !dd.classList.contains('open');
+    dd.classList.toggle('open', open);
+    const toggle = document.getElementById('distDropdownToggle');
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function closeDistMenu() {
+    const dd = document.getElementById('distDropdown');
+    if (!dd || !dd.classList.contains('open')) return;
+    dd.classList.remove('open');
+    const toggle = document.getElementById('distDropdownToggle');
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+}
+
+function updateDistDropdownLabel() {
+    const menu = document.getElementById('distDropdownMenu');
+    const label = document.getElementById('distDropdownLabel');
+    const toggle = document.getElementById('distDropdownToggle');
+    if (!menu || !label || !toggle) return;
+    const active = menu.querySelector('.tab-btn.active');
+    if (active) {
+        label.innerHTML = active.innerHTML;
+        toggle.classList.add('active');
+    } else {
+        label.textContent = 'Distributors';
+        toggle.classList.remove('active');
+    }
+}
+
+(function initDistDropdown() {
+    const setup = () => {
+        const menu = document.getElementById('distDropdownMenu');
+        if (!menu) return;
+        // Picking a distributor closes the menu
+        menu.addEventListener('click', (e) => {
+            if (e.target.closest('.tab-btn')) closeDistMenu();
+        });
+        // Click anywhere else / Escape closes it
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#distDropdown')) closeDistMenu();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeDistMenu();
+        });
+        // Keep the label in sync whenever any code changes the active tab
+        new MutationObserver(updateDistDropdownLabel)
+            .observe(menu, { subtree: true, attributes: true, attributeFilter: ['class'] });
+        updateDistDropdownLabel();
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', setup);
+    } else {
+        setup();
+    }
+})();
