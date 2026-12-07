@@ -8451,3 +8451,33 @@ body.eng-col-resizing {
     left: auto;
     right: 0;
 }
+
+/* =====================================================
+   LIVE COST COLUMN (2026-12-07): live distributor price left of MSRP,
+   looked up for the first 5 results only. One extra grid column, so both
+   templates gain an "auto" before the MSRP column.
+   ===================================================== */
+.data-table {
+    grid-template-columns: 26px auto 1fr auto auto 30px;
+}
+.data-table.has-vendor-col {
+    grid-template-columns: 26px auto auto 1fr auto auto 30px;
+}
+.data-table .col-live {
+    text-align: right;
+    white-space: nowrap;
+    padding-right: var(--space-3);
+}
+.live-cost-value {
+    font-weight: 600;
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+.live-cost-tag {
+    font-size: 9px;
+    padding: 0 4px;
+}
+.live-cost-pending {
+    color: var(--color-text-muted, #999);
+}

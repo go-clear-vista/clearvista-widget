@@ -5680,6 +5680,7 @@ function displayProductsWithPricing(products, pagination) {
             ${vendorCell}
             <td class="col-part"><strong>${product.vendorPartNumber || '-'}</strong></td>
             <td class="col-desc desc-cell" title="${fullDescription.replace(/"/g, '&quot;')}">${fullDescription}</td>
+            <td class="col-live" id="live-cost-${index}">${liveCostPlaceholder(product, index, pagination)}</td>
             <td class="col-price">${msrpDisplay}</td>
             <td class="col-action">
                 <button class="info-btn" onclick="showProductDetails(${index})" title="View details">i</button>
@@ -5696,6 +5697,106 @@ function displayProductsWithPricing(products, pagination) {
 
     renderPagination(pagination);
     updateSelectedCount();
+    loadTopLivePrices(sortedProducts, pagination);
+}
+
+// =====================================================
+// LIVE COST COLUMN (2026-12-07)
+// Shows the distributor's live price next to MSRP, but ONLY for the first
+// LIVE_PRICE_ROW_LIMIT rows on page 1 of a search, so a search never makes
+// more than that many API calls (user: don't abuse the distributor APIs).
+// Rows further down, other pages, and distributors without a live API
+// (Almo, Vendor Direct) show "-"; their price is still in the details (i).
+// =====================================================
+const LIVE_PRICE_ROW_LIMIT = 5;
+let livePriceSearchToken = 0;
+
+function liveCostEligible(product, index, pagination) {
+    if (index >= LIVE_PRICE_ROW_LIMIT) return false;
+    if (pagination && pagination.page && pagination.page !== 1) return false;
+    return !!liveCostLookup(product);
+}
+
+function liveCostPlaceholder(product, index, pagination) {
+    return liveCostEligible(product, index, pagination)
+        ? '<span class="live-cost-pending" title="Looking up live price...">&hellip;</span>'
+        : '<span class="price-unavailable" title="Live price is looked up for the first 5 results only - open (i) for this product&#39;s pricing">-</span>';
+}
+
+// Returns an async function resolving to the live price (number) or null,
+// or null itself when this product's distributor has no live price API.
+function liveCostLookup(product) {
+    const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) && n > 0 ? n : null; };
+    switch (product._source) {
+        case 'tdsynnex':
+        case 'sonypro':
+        case 'sonyconsumer':
+            if (!product.tdSynnexSkuNumber) return null;
+            return async () => {
+                const d = await fetchTDSynnexWarehouseAvailability(product.tdSynnexSkuNumber, product._source);
+                return d && !d.error ? num(d.price) : null;
+            };
+        case 'adi': {
+            const vpn = product.adiSku || product.distributorPartNumber || '';
+            if (!vpn) return null;
+            return async () => {
+                const res = await fetch(`${ADI_PROXY_BASE}?action=pricing&vpns=${encodeURIComponent(vpn)}`);
+                if (!res.ok) return null;
+                const data = await res.json();
+                return num(data?.ItemList?.[0]?.ItemPrice);
+            };
+        }
+        case 'ingram': {
+            const pn = product.ingramPartNumber;
+            if (!pn) return null;
+            return async () => {
+                const res = await fetch(`${PROXY_BASE}?action=pricing`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ partNumbers: [pn], sandbox: false })
+                });
+                if (!res.ok) return null;
+                const data = await res.json();
+                const item = Array.isArray(data) ? data[0] : null;
+                // Keep it so opening the details doesn't call Ingram again
+                if (item && item.pricing) state.pricingData[pn] = item;
+                return num(item?.pricing?.customerPrice);
+            };
+        }
+        case 'dandh':
+            if (!product.dandhItemNumber) return null;
+            return async () => {
+                const res = await fetch(`${DANDH_PROXY_BASE}?action=availability&itemId=${encodeURIComponent(product.dandhItemNumber)}`);
+                const live = await res.json();
+                return res.ok && !live.error ? num(live.price) : null;
+            };
+        case 'teledynamics':
+            if (!product.teledynamicsPn) return null;
+            return async () => {
+                const res = await fetch(`${TELEDYNAMICS_PROXY_BASE}?action=availability&partNumber=${encodeURIComponent(product.teledynamicsPn)}`);
+                const live = await res.json();
+                return res.ok && !live.error ? num(live.price) : null;
+            };
+        default:
+            return null;   // Almo, Vendor Direct: no live API
+    }
+}
+
+function loadTopLivePrices(products, pagination) {
+    const token = ++livePriceSearchToken;
+    products.slice(0, LIVE_PRICE_ROW_LIMIT).forEach((product, index) => {
+        if (!liveCostEligible(product, index, pagination)) return;
+        liveCostLookup(product)()
+            .catch(err => { console.warn('[Live Cost] lookup failed:', product._source, err); return null; })
+            .then(price => {
+                if (token !== livePriceSearchToken) return;   // a newer search replaced the table
+                const cell = document.getElementById(`live-cost-${index}`);
+                if (!cell) return;
+                cell.innerHTML = price !== null
+                    ? `<span class="live-cost-value" title="Live price from the distributor API">$${price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="price-source-live live-cost-tag">LIVE</span>`
+                    : '<span class="price-unavailable" title="Live price not available - open (i) for the price sheet values">-</span>';
+            });
+    });
 }
 
 function renderPagination(pagination) {
