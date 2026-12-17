@@ -16,6 +16,7 @@
     <script src="https://live.zwidgets.com/js-sdk/1.2/ZohoEmbededAppSDK.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="css/widget.css?v=20261207a">
+    <link rel="stylesheet" href="css/price-check.css?v=20261216a">
 </head>
 <body>
     <div class="widget-container">
@@ -1523,9 +1524,36 @@
         </footer>
     </div>
 
+    <!-- Price Check mode: opened by the quote's Price Check button (js/price-check.js) -->
+    <div class="price-check-view" id="priceCheckView" style="display: none;">
+        <div class="pc-header">
+            <img src="img/clearvista-logo.png" alt="ClearVista" class="logo">
+            <div class="pc-header-text">
+                <div class="pc-title" id="pcTitle">Price Check</div>
+                <div class="pc-subtitle" id="pcSubtitle"></div>
+            </div>
+            <button class="btn-secondary btn-small" id="pcBtnLive" onclick="pcCheckLive()" disabled
+                    title="Ask the distributors for their live price (up to 25 lines; Almo and Vendor Direct are price sheet only)">Check live prices</button>
+        </div>
+        <div class="pc-status pc-status-loading" id="pcStatus">Loading...</div>
+        <div class="pc-summary" id="pcSummary"></div>
+        <div class="pc-body" id="pcBody"></div>
+        <div class="pc-footer">
+            <button class="btn-secondary" onclick="pcFinish('cancel')">Cancel</button>
+            <div class="pc-footer-spacer"></div>
+            <button class="btn-secondary" id="pcBtnKeep" onclick="pcFinish('keep')" disabled
+                    title="Close and leave every price on the quote as it is">Keep quote pricing</button>
+            <button class="btn-secondary" id="pcBtnManual" onclick="pcFinish('manual')" disabled
+                    title="Close and mark the changed lines on the quote so you can edit them yourself">Update manually</button>
+            <button class="btn-primary" id="pcBtnUpdate" onclick="pcFinish('update')" disabled
+                    title="Put the new cost, MSRP and discount (same margin %) on every changed line. Review, then Save the quote.">Update all to latest</button>
+        </div>
+    </div>
+
     <!-- Workflow Toast Notifications -->
     <div class="workflow-toast-container" id="workflowToastContainer"></div>
 
     <script src="js/widget.js?v=20261207a"></script>
+    <script src="js/price-check.js?v=20261216a"></script>
 </body>
 </html>

@@ -2654,6 +2654,11 @@ function initZohoSDK() {
         // PageLoad receives the full openPopup second arg: {data: {...}, wait: true}
         // Manufacturers are at data.data.manufacturers, same pattern as NotifyAndWait
         const pageData = data.data || data;
+        // Quote "Price Check" button (cs-quote-price-check.js): own full-screen mode, js/price-check.js
+        if (pageData && pageData.action === 'price_check' && typeof startPriceCheck === 'function') {
+            startPriceCheck(pageData);
+            return;
+        }
         if (pageData && pageData.manufacturers && Array.isArray(pageData.manufacturers)) {
             state.prefetchedManufacturers = pageData.manufacturers.map(m => {
                 // Handle both {id, name} objects and plain strings
