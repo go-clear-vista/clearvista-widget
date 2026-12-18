@@ -7248,6 +7248,9 @@ async function submitQueue() {
                         mapped = mapTDSynnexProduct(raw, dist); break;
                     case 'adi': mapped = mapADIGlobalProduct(raw); break;
                     case 'teledynamics': mapped = mapTeledynamicsProduct(raw); break;
+                    case 'vendordirect': mapped = mapVendorDirectProduct(raw); break;
+                    case 'almo': mapped = mapAlmoProduct(raw); break;
+                    case 'dandh': mapped = mapDandhProduct(raw); break;
                     default: mapped = {
                         ingramPartNumber: raw.ingram_part_number || product._fileVpn || product.mpn || '',
                         vendorPartNumber: raw.vendor_part_number || raw.manufacturer_part_number || '',
@@ -7293,6 +7296,9 @@ async function submitQueue() {
                     ...(isTdFamily(dist) && { tdSynnexSkuNumber: product.vpn || '', distributorPartNumber: product.vpn || '' }),
                     ...(dist === 'adi' && { adiSku: product.vpn || '', distributorPartNumber: product.vpn || '' }),
                     ...(dist === 'teledynamics' && { teledynamicsPn: product.vpn || '', distributorPartNumber: product.vpn || '' }),
+                    ...(dist === 'almo' && { almoSku: product.vpn || '', distributorPartNumber: product.vpn || '' }),
+                    ...(dist === 'dandh' && { dandhItemNumber: product.vpn || '', distributorPartNumber: product.vpn || '' }),
+                    ...(dist === 'vendordirect' && { distributorPartNumber: product.mpn || '' }),
                 };
             }
         });
@@ -8987,10 +8993,15 @@ function bulkUpdateLoadButtonState() {
     let shouldDisable = false;
     let pulseButtons = false;
     let statusMsg = null;
+    // Reason shown beside the button. The status bar message alone was easy
+    // to miss and was overwritten by the next action (Auto Map / Apply).
+    let hint = '';
+    const pickDistHint = 'Select a distributor from the <a onclick="toggleDistMenu(event)">Distributors</a> menu at the top to enable Load Products.';
 
     if (!hasInput) {
         // No file or paste — disable but no pulse (user hasn't done anything yet)
         shouldDisable = true;
+        hint = 'Upload a quote or paste MPNs to enable Load Products.';
     } else if (hasFile && bulkState.detectionSucceeded && hasDistributor && bulkState.detectedDistributor !== state.currentDistributor
                // A TD SYNNEX quote is also right for the Sony Pro / Sony
                // Consumer tabs (they are TD SYNNEX accounts)
@@ -9001,22 +9012,28 @@ function bulkUpdateLoadButtonState() {
         const detectedName = DISTRIBUTORS[bulkState.detectedDistributor]?.name || bulkState.detectedDistributor;
         const selectedName = DISTRIBUTORS[state.currentDistributor]?.name || state.currentDistributor;
         statusMsg = { text: 'Detected ' + detectedName + ' in file but ' + selectedName + ' is selected. Please select ' + detectedName + ' to proceed.', type: 'warning' };
+        hint = statusMsg.text;
     } else if (hasFile && !bulkState.detectionSucceeded && !hasDistributor) {
         // File mode: detection failed AND no distributor selected
         shouldDisable = true;
         pulseButtons = true;
         statusMsg = { text: 'Could not auto-detect distributor from file. You must choose a distributor manually to proceed.', type: 'warning' };
+        hint = 'This file doesn\'t name a distributor we recognize. ' + pickDistHint + ' (Use Vendor Direct for manufacturer quotes, e.g. Extron.)';
     } else if (hasPasteContent && !hasDistributor) {
         // Paste mode: no distributor selected
         shouldDisable = true;
         pulseButtons = true;
         statusMsg = { text: 'Please select a distributor to proceed.', type: 'warning' };
+        hint = pickDistHint;
     } else if (!hasDistributor) {
         // Has input but no distributor — disable, no pulse (shouldn't normally reach here)
         shouldDisable = true;
+        hint = pickDistHint;
     }
 
     loadBtn.disabled = shouldDisable;
+    const hintEl = document.getElementById('bulkLoadHint');
+    if (hintEl) hintEl.innerHTML = shouldDisable ? hint : '';
 
     // Pulse animation on distributor buttons
     const tabsContainer = document.querySelector('.distributor-tabs');
@@ -11016,10 +11033,24 @@ function bulkFetchMpnBatch(mpns) {
         mpns.forEach(m => TELEDYNAMICS_SKU_PREFIXES.forEach(prefix => terms.push(prefix + m)));
         return bulkFetchRpcBatch('part_lookup_exact', { p_distributor: 'teledynamics', p_terms: terms, p_limit: 5000 });
     }
+    // Vendor Direct, Almo and D&H have no bulk_mpn_lookup_* RPC; use the
+    // punctuation-insensitive part_lookup_exact RPC that Engineering Quotes
+    // already uses. It matches each table's part number columns:
+    // Vendor Direct manufacturer_part_number / secondary_code, Almo almo_sku
+    // (its mpn column is empty), D&H mpn / dandh_item_number.
+    if (BULK_PART_LOOKUP_DISTRIBUTORS.includes(state.currentDistributor)) {
+        return bulkFetchRpcBatch('part_lookup_exact', { p_distributor: state.currentDistributor, p_terms: mpns, p_limit: 5000 });
+    }
     const fnName = rpcMap[state.currentDistributor];
-    if (!fnName) throw new Error(`Unknown distributor: ${state.currentDistributor}`);
+    if (!fnName) {
+        const distName = DISTRIBUTORS[state.currentDistributor]?.name || state.currentDistributor;
+        throw new Error(`Bulk lookup is not available for ${distName} yet. Choose another distributor.`);
+    }
     return bulkFetchRpcBatch(fnName, { mpns });
 }
+
+// Distributors bulk-searched through part_lookup_exact (see bulkFetchMpnBatch)
+const BULK_PART_LOOKUP_DISTRIBUTORS = ['vendordirect', 'almo', 'dandh'];
 
 // '' = the term as typed (a full Teledynamics SKU like YEA-BT50)
 const TELEDYNAMICS_SKU_PREFIXES = ['', 'YEA-', 'MAXX-'];
@@ -11073,7 +11104,17 @@ function bulkMapRpcRowToProduct(row, distributor) {
                 _source: 'adi',
             };
         case 'almo':
-            return mapAlmoProduct(row);
+            // Almo's mpn column is empty: the Almo SKU is the part number
+            return {
+                mpn: row.mpn || row.almo_sku || '',
+                vpn: row.almo_sku || '',
+                manufacturer: row.manufacturer || '',
+                description: row.product_name || row.description || '',
+                msrp: parseFloat(row.unit_price) || 0,
+                resellerPrice: parseFloat(row.unit_cost) || 0,
+                category: row.category_1 || '',
+                _source: 'almo',
+            };
         case 'teledynamics':
             return {
                 mpn: teledynamicsModelFromSku(row.teledynamics_pn),
@@ -11087,7 +11128,28 @@ function bulkMapRpcRowToProduct(row, distributor) {
                 _source: 'teledynamics',
             };
         case 'dandh':
-            return mapDandhProduct(row);
+            return {
+                mpn: row.mpn || row.dandh_item_number || '',
+                vpn: row.dandh_item_number || '',
+                manufacturer: row.manufacturer || '',
+                description: row.product_name || row.description || '',
+                msrp: parseFloat(row.unit_price) || 0,
+                resellerPrice: parseFloat(row.unit_cost) || 0,
+                category: row.category_1 || '',
+                _source: 'dandh',
+            };
+        case 'vendordirect':
+            // The MPN is the only part number Vendor Direct has
+            return {
+                mpn: row.manufacturer_part_number || '',
+                vpn: row.manufacturer_part_number || '',
+                manufacturer: row.manufacturer || '',
+                description: row.part_description || vendorDirectProductName(row) || '',
+                msrp: parseFloat(row.msrp) || 0,
+                resellerPrice: parseFloat(row.dealer_price) || 0,
+                category: row.category || '',
+                _source: 'vendordirect',
+            };
         default:
             return { mpn: '', manufacturer: '', description: '', msrp: 0, resellerPrice: 0, _source: 'ingram' };
     }
@@ -11210,6 +11272,13 @@ async function bulkLoadProducts() {
                     mpnKey = sku;
                 } else if (state.currentDistributor === 'adi') {
                     mpnKey = (row.product_code_mpn || '').toUpperCase();
+                } else if (state.currentDistributor === 'almo') {
+                    mpnKey = (row.mpn || row.almo_sku || '').toUpperCase();
+                } else if (state.currentDistributor === 'dandh') {
+                    // Keyed by both, since either may end up as the row's MPN (see below)
+                    const item = (row.dandh_item_number || '').toUpperCase();
+                    if (item) bulkState.rawRpcRows.set(item, row);
+                    mpnKey = (row.mpn || item).toUpperCase();
                 } else {
                     mpnKey = (row.manufacturer_part_number || '').toUpperCase();
                 }
@@ -11218,6 +11287,19 @@ async function bulkLoadProducts() {
         }
 
         // Map RPC rows to product format
+        if (BULK_PART_LOOKUP_DISTRIBUTORS.includes(state.currentDistributor)) {
+            // part_lookup_exact can return the same row for two uploaded
+            // spellings: keep one per row id
+            const seenId = new Set();
+            const dedupedVd = allRows.filter(r => {
+                if (r.id == null) return true;
+                if (seenId.has(r.id)) return false;
+                seenId.add(r.id);
+                return true;
+            });
+            allRows.length = 0;
+            allRows.push(...dedupedVd);
+        }
         if (state.currentDistributor === 'teledynamics') {
             // A SKU can come back for more than one uploaded spelling
             // ("BT50" and "YEA-BT50"): keep one row per SKU
@@ -11236,7 +11318,8 @@ async function bulkLoadProducts() {
         // Teledynamics: the MPN shown is the model number (BT50), unless the
         // list had the full SKU (YEA-BT50) - then use that, so the row lines
         // up with the uploaded list (ordering, unmatched list, file prices).
-        if (state.currentDistributor === 'teledynamics') {
+        // D&H the same way: a quote may list the D&H item number, not the MPN.
+        if (state.currentDistributor === 'teledynamics' || state.currentDistributor === 'dandh') {
             const uploadedKeys = new Set(uniqueMpns.map(bulkMatchKey));
             bulkState.products.forEach(p => {
                 if (!uploadedKeys.has(bulkMatchKey(p.mpn)) && uploadedKeys.has(bulkMatchKey(p.vpn))) {

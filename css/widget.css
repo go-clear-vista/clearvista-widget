@@ -5480,6 +5480,24 @@ button.sel-btn .sel-btn-icon {
     color: var(--color-text);
 }
 
+/* Inline reason shown beside a disabled Load Products button */
+.bulk-load-hint {
+    font-size: var(--font-size-2xs);
+    font-weight: 600;
+    color: #b45309;
+    line-height: 1.3;
+}
+
+.bulk-load-hint:empty {
+    display: none;
+}
+
+.bulk-load-hint a {
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 .bulk-progress {
     display: none;
     margin-top: var(--space-2);
